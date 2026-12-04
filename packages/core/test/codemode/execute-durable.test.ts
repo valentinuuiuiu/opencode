@@ -1029,7 +1029,7 @@ describe("suspending every run for a planned handoff", () => {
     expect(await run(CodeModeTool.suspendAll, store)).toEqual([data.runID])
     expect(Date.now() - started).toBeLessThan(1_000)
     expect(Option.isNone(await run(store.read(data.runID), store))).toBe(true)
-    await run(phases.cancel(data), store)
+    await run(phases.cancel(data, context), store)
     await cancelled.promise
   })
 
@@ -1046,7 +1046,7 @@ describe("suspending every run for a planned handoff", () => {
     await called.promise
     expect(await run(CodeModeTool.suspendAll, store)).toEqual([])
     expect(Option.isNone(await run(store.read(data.runID), store))).toBe(true)
-    await run(phases.cancel(data), store)
+    await run(phases.cancel(data, context), store)
   })
 
   test("reports a failed write unsaved, and its running waiter ends interrupted", async () => {
@@ -1099,7 +1099,7 @@ describe("suspending every run for a planned handoff", () => {
     await first.called
     expect(await run(CodeModeTool.suspendAll, store)).toEqual([data.runID])
     expect(Option.isNone(await run(memory.read(data.runID), memory))).toBe(true)
-    await run(phases.cancel(data), store)
+    await run(phases.cancel(data, context), store)
   })
 
   test("cancels saved runs and removes their snapshots when a handoff is discarded", async () => {
@@ -1163,11 +1163,11 @@ describe("suspending every run for a planned handoff", () => {
       )
       // Flag off is untouched by the handoff.
       const data = startData(await run(plain.phases.start({ code: "return 1" }, context), store))
-      await run(plain.phases.cancel(data), store)
+      await run(plain.phases.cancel(data, context), store)
     } finally {
       await run(CodeModeTool.unblockStarts, store)
     }
     const data = startData(await run(full.phases.start({ code: "return 1" }, context), store))
-    await run(full.phases.cancel(data), store)
+    await run(full.phases.cancel(data, context), store)
   })
 })
