@@ -5,7 +5,9 @@ import type { Context } from "@opencode/plugin/effect/plugin"
 import type { SessionHooks } from "@opencode/plugin/effect/session"
 import { Model } from "@opencode/schema/model"
 import { AbsolutePath } from "@opencode/schema/schema"
+import { Snapshot } from "@opencode/schema/snapshot"
 import { Session } from "@opencode/schema/session"
+import { SessionMessage } from "@opencode/schema/session-message"
 import { FSUtil } from "@opencode/util/fs-util"
 import { Effect, Schema } from "effect"
 import { toolFailure } from "../runtime.js"
@@ -309,6 +311,71 @@ export const Plugin = {
                 },
               }
             }).pipe(Effect.mapError((error) => new ToolFailure({ message: "Unable to list models", error }))),
+        })
+        draft.add({
+          name: "revert_stage",
+          description:
+            "Stage a revert to a prior message in this session, restoring the files that message changed. Use this to undo the file changes from one or more recent assistant turns. Specify messageID to revert to; omit files to restore all changed files.",
+          input: Schema.Struct({
+            messageID: SessionMessage.ID.annotate({
+              description: "The message to revert to (the revert's boundary).",
+            }),
+            files: Schema.optionalKey(Schema.Array(Session.ID)).annotate({
+              description: "Optional file paths (project-relative) to include in the revert. Omit to revert all changed files.",
+            }),
+          }),
+          output: Schema.Struct({
+            messageID: SessionMessage.ID,
+            snapshot: Schema.optionalKey(Snapshot.ID),
+            files: Schema.optionalKey(Schema.Array(Schema.String)),
+          }),
+          options: { namespace: "opencode.session", codemode: true },
+          execute: (input, context) =>
+            Effect.gen(function* () {
+              const revert = yield* ctx.session.revert.stage({
+                sessionID: context.sessionID,
+                messageID: input.messageID,
+                files: input.files === undefined ? undefined : true,
+              })
+              return {
+                output: {
+                  messageID: revert.messageID,
+                  snapshot: revert.snapshot,
+                  files: revert.files?.map((file) => file.file),
+                },
+                content: `Staged revert to message ${revert.messageID}.`,
+              }
+            }).pipe(Effect.mapError((error) => new ToolFailure({ message: `Unable to stage revert to ${input.messageID}`, error }))),
+        })
+        draft.add({
+          name: "revert_clear",
+          description:
+            "Clear a staged revert for this session, discarding the staged file restoration without applying it.",
+          input: Schema.Struct({}),
+          output: Schema.Struct({}),
+          options: { namespace: "opencode.session", codemode: true },
+          execute: (_input, context) =>
+            ctx.session.revert
+              .clear({ sessionID: context.sessionID })
+              .pipe(
+                Effect.as({ output: {}, content: "Cleared staged revert." }),
+                Effect.mapError((error) => new ToolFailure({ message: "Unable to clear staged revert", error })),
+              ),
+        })
+        draft.add({
+          name: "revert_commit",
+          description:
+            "Commit a staged revert for this session, finalizing the restored files as the current state.",
+          input: Schema.Struct({}),
+          output: Schema.Struct({}),
+          options: { namespace: "opencode.session", codemode: true },
+          execute: (_input, context) =>
+            ctx.session.revert
+              .commit({ sessionID: context.sessionID })
+              .pipe(
+                Effect.as({ output: {}, content: "Committed staged revert." }),
+                Effect.mapError((error) => new ToolFailure({ message: "Unable to commit staged revert", error })),
+              ),
         })
       })
       .pipe(Effect.orDie)

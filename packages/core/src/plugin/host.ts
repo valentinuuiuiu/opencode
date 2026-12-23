@@ -634,6 +634,12 @@ export const makeFactory = Effect.fn("PluginHost.makeFactory")(function* (plugin
       generate: sessions.generate,
       command: (input) => sessions.command({ ...input, command: input.name }),
       compact: sessions.compact,
+      revert: {
+        stage: ({ sessionID, messageID, files }) =>
+          sessions.revert.stage({ sessionID, messageID, files }),
+        clear: ({ sessionID }) => sessions.revert.clear(sessionID),
+        commit: ({ sessionID }) => sessions.revert.commit(sessionID),
+      },
       update: Effect.fn(function* (input) {
         yield* sessions.get(input.sessionID)
         if (input.title !== undefined) yield* sessions.rename({ sessionID: input.sessionID, title: input.title })
