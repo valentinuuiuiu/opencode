@@ -48,6 +48,14 @@ const UNREACHABLE_GAP_MAX = 30_000
 export const isUnreachable = (error: AIError) =>
   error.reason._tag === "Network" && error.reason.code !== undefined && UNREACHABLE_CODES.has(error.reason.code)
 
+// A free-tier quota/abuse refusal is not transient, so retrying it only stalls the caller for 67–101s.
+const FREE_USAGE_LIMIT = /FreeUsageLimitError|Free usage limit reached/i
+
+/** Whether the failure is a gateway free-tier usage limit refusal that another retry cannot fix. */
+export const isFreeUsageLimit = (error: AIError) =>
+  (error.reason._tag === "QuotaExceeded" || error.reason._tag === "RateLimit") &&
+  FREE_USAGE_LIMIT.test(error.reason.message)
+
 // A certificate failure is permanent until the trust store changes, so another attempt cannot fix it.
 const CERTIFICATE_FAILURE =
   /(?:ERR_CERT_|ERR_TLS_CERT_|DEPTH_ZERO_SELF_SIGNED_CERT|SELF_SIGNED_CERT_IN_CHAIN|UNABLE_TO_VERIFY_LEAF_SIGNATURE|UNABLE_TO_GET_ISSUER_CERT|CERT_HAS_EXPIRED|CERT_NOT_YET_VALID|CERT_SIGNATURE_FAILURE|CERT_REVOKED|HOSTNAME_MISMATCH|UNKNOWN_CA|certificate verify failed|self[ -]signed certificate)/i
@@ -80,6 +88,7 @@ export const policy = Effect.gen(function* () {
   return (input: Input) =>
     Effect.gen(function* () {
       if (isCertificateFailure(input.cause.reason)) return undefined
+      if (isFreeUsageLimit(input.cause)) return undefined
       const now = yield* Clock.currentTimeMillis
       // Unreachable failures don't spend the general allowance, so a flaky link that also drops streams keeps it.
       const next = yield* (input.retry && isUnreachable(input.cause) ? unreachable : step)(now, input).pipe(
